@@ -1,57 +1,40 @@
-import {each, cloneDeep, isPlainObject, isUndefined, isString} from 'lodash'
-import prefixMatches from 'prefix-matches'
-import resolveScriptObjectToString from './resolve-script-object-to-string'
-import kebabAndCamelCasify from './kebab-and-camel-casify'
+const _ = require('lodash');
+const arrify = require('arrify');
 
-export default getScriptToRun
+module.exports = getScriptToRun;
 
-function getScriptToRun(config, input) {
-  config = kebabAndCamelCasify(config)
-  // remove the default objects/strings so we cancheck
-  // if the prefix works with another script first
-  const defaultlessConfig = removeDefaults(cloneDeep(config))
-  const scriptToRun = getScript(defaultlessConfig, input)
-  if (!isUndefined(scriptToRun) && isString(scriptToRun.script)) {
-    return scriptToRun
-  } else {
-    // fallback to the defaults if no other script was
-    // found with the given input
-    return getScript(config, input)
+function getScriptToRun(config, args) {
+  const scriptName = args[0] || 'default';
+  const script = _.get(config, scriptName.split('.').join('.script.'));
+
+  if (!script) {
+    return null;
   }
+
+  if (typeof script === 'string') {
+    return handleDefaultReference(script, config, args);
+  }
+
+  if (script.script) {
+    return handleDefaultReference(script.script, config, args);
+  }
+
+  if (script.default) {
+    const newArgs = [scriptName + '.default', ...args.slice(1)];
+    return getScriptToRun(config, newArgs);
+  }
+
+  return null;
 }
 
-function getScript(config, input) {
-  // will always return an empty array if no result where found
-  const matchingScripts = prefixMatches(input, config)
-
-  if (matchingScripts.length !== 0) {
-    const script = matchingScripts.reduce((script, possibleScript) => {
-      if (possibleScript[input]) {
-        return possibleScript
-      }
-      return script
-    })
-
-    const scriptName = Object.keys(script).shift()
-    let scriptToRun = script[scriptName]
-    if (scriptName && isPlainObject(scriptToRun)) {
-      scriptToRun = resolveScriptObjectToString(scriptToRun)
-    }
-    return {
-      scriptName,
-      script: scriptToRun,
-    }
+function handleDefaultReference(script, config, args) {
+  const isDefaultReference = typeof script === 'string' && script.startsWith('nps ');
+  if (isDefaultReference) {
+    const parts = script.split(' ');
+    const referencedScript = parts[1];
+    const referencedArgs = [...parts.slice(2), ...args.slice(1)];
+    const resolved = getScriptToRun(config, [referencedScript, ...referencedArgs]);
+    return resolved || {script, args: args.slice(1)};
   }
-  return undefined
-}
-
-function removeDefaults(object) {
-  each(object, (value, key) => {
-    if (key === 'default') {
-      delete object[key]
-    } else if (isPlainObject(value)) {
-      object[key] = removeDefaults(value)
-    }
-  })
-  return object
+  return {script, args: args.slice(1)};
 }
