@@ -1,4 +1,4 @@
-const {series, concurrent, rimraf} = require('nps-utils')
+const {series, concurrent, rimraf} = require('nps-utils') 
 
 const transpile =
   'babel --copy-files --out-dir dist --ignore __tests__,__mocks__ src'
